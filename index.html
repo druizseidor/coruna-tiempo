@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hora y tiempo en A Coruña</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #0f4c81, #2a9df4);
+      color: #fff;
+      padding: 1rem;
+    }
+    .card {
+      background: rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+      border-radius: 20px;
+      padding: 2rem 2.5rem;
+      text-align: center;
+      max-width: 420px;
+      width: 100%;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    }
+    h1 { font-size: 1.6rem; margin-bottom: 1rem; }
+    #clock { font-size: 3.5rem; font-weight: 700; letter-spacing: 2px; }
+    #date { font-size: 1rem; opacity: 0.85; margin-bottom: 1.5rem; text-transform: capitalize; }
+    #icon { font-size: 4rem; }
+    #temp { font-size: 2.5rem; font-weight: 600; }
+    #desc { font-size: 1.1rem; margin-bottom: 1rem; }
+    .details { display: flex; justify-content: space-around; font-size: 0.95rem; opacity: 0.9; }
+    footer { margin-top: 1.5rem; font-size: 0.75rem; opacity: 0.7; }
+    footer a { color: #fff; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>📍 A Coruña</h1>
+    <div id="clock">--:--:--</div>
+    <div id="date"></div>
+    <div id="icon">⏳</div>
+    <div id="temp">-- °C</div>
+    <div id="desc">Cargando el tiempo…</div>
+    <div class="details">
+      <span>💨 <span id="wind">--</span> km/h</span>
+      <span>💧 <span id="humidity">--</span> %</span>
+    </div>
+    <footer>Datos meteorológicos: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></footer>
+  </main>
+
+  <script>
+    const TZ = "Europe/Madrid";
+    const LAT = 43.3623, LON = -8.4115;
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("clock").textContent =
+        now.toLocaleTimeString("es-ES", { timeZone: TZ, hour12: false });
+      document.getElementById("date").textContent =
+        now.toLocaleDateString("es-ES", { timeZone: TZ, weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    }
+
+    // Códigos WMO: https://open-meteo.com/en/docs
+    const WEATHER = {
+      0: ["☀️", "Despejado"], 1: ["🌤️", "Mayormente despejado"], 2: ["⛅", "Parcialmente nublado"],
+      3: ["☁️", "Nublado"], 45: ["🌫️", "Niebla"], 48: ["🌫️", "Niebla con escarcha"],
+      51: ["🌦️", "Llovizna ligera"], 53: ["🌦️", "Llovizna"], 55: ["🌧️", "Llovizna intensa"],
+      56: ["🌧️", "Llovizna helada"], 57: ["🌧️", "Llovizna helada intensa"],
+      61: ["🌧️", "Lluvia ligera"], 63: ["🌧️", "Lluvia"], 65: ["🌧️", "Lluvia intensa"],
+      66: ["🌧️", "Lluvia helada"], 67: ["🌧️", "Lluvia helada intensa"],
+      71: ["🌨️", "Nieve ligera"], 73: ["🌨️", "Nieve"], 75: ["❄️", "Nieve intensa"], 77: ["🌨️", "Granizo fino"],
+      80: ["🌦️", "Chubascos ligeros"], 81: ["🌧️", "Chubascos"], 82: ["⛈️", "Chubascos fuertes"],
+      85: ["🌨️", "Chubascos de nieve"], 86: ["❄️", "Chubascos de nieve fuertes"],
+      95: ["⛈️", "Tormenta"], 96: ["⛈️", "Tormenta con granizo"], 99: ["⛈️", "Tormenta con granizo fuerte"]
+    };
+
+    async function updateWeather() {
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}` +
+          `&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m&timezone=${encodeURIComponent(TZ)}`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(res.status);
+        const { current } = await res.json();
+        const [icon, desc] = WEATHER[current.weather_code] || ["🌡️", "Desconocido"];
+        document.getElementById("icon").textContent = icon;
+        document.getElementById("desc").textContent = desc;
+        document.getElementById("temp").textContent = `${Math.round(current.temperature_2m)} °C`;
+        document.getElementById("wind").textContent = Math.round(current.wind_speed_10m);
+        document.getElementById("humidity").textContent = current.relative_humidity_2m;
+      } catch (e) {
+        document.getElementById("desc").textContent = "No se pudo cargar el tiempo";
+      }
+    }
+
+    updateClock();
+    setInterval(updateClock, 1000);
+    updateWeather();
+    setInterval(updateWeather, 10 * 60 * 1000);
+  </script>
+</body>
+</html>
