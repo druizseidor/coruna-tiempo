@@ -28,11 +28,21 @@
     }
     h1 { font-size: 1.6rem; margin-bottom: 1rem; }
     #clock { font-size: 3.5rem; font-weight: 700; letter-spacing: 2px; }
-    #date { font-size: 1rem; opacity: 0.85; margin-bottom: 1.5rem; text-transform: capitalize; }
+    #date { font-size: 1rem; opacity: 0.85; margin-bottom: 1.5rem; }
+    #date::first-letter { text-transform: uppercase; }
     #icon { font-size: 4rem; }
     #temp { font-size: 2.5rem; font-weight: 600; }
     #desc { font-size: 1.1rem; margin-bottom: 1rem; }
     .details { display: flex; justify-content: space-around; font-size: 0.95rem; opacity: 0.9; }
+    .match { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(255, 255, 255, 0.3); }
+    .match h2 { font-size: 1.1rem; margin-bottom: 0.75rem; }
+    .teams { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .team { flex: 1; display: flex; flex-direction: column; align-items: center; font-size: 0.9rem; font-weight: 600; }
+    .team img { width: 48px; height: 48px; object-fit: contain; margin-bottom: 0.3rem; }
+    .vs { font-weight: 700; opacity: 0.8; }
+    #match-info { margin-top: 0.75rem; font-size: 0.9rem; opacity: 0.9; }
+    #match-info span { display: block; }
+    #match-info span:first-child::first-letter { text-transform: uppercase; }
     footer { margin-top: 1.5rem; font-size: 0.75rem; opacity: 0.7; }
     footer a { color: #fff; }
   </style>
@@ -49,7 +59,19 @@
       <span>💨 <span id="wind">--</span> km/h</span>
       <span>💧 <span id="humidity">--</span> %</span>
     </div>
-    <footer>Datos meteorológicos: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></footer>
+    <section class="match">
+      <h2>⚽ Próximo partido del Dépor</h2>
+      <div class="teams" id="teams" hidden>
+        <div class="team"><img id="home-logo" alt=""><span id="home-name"></span></div>
+        <div class="vs">VS</div>
+        <div class="team"><img id="away-logo" alt=""><span id="away-name"></span></div>
+      </div>
+      <div id="match-info">Cargando partido…</div>
+    </section>
+    <footer>
+      Tiempo: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> ·
+      Partidos: <a href="https://www.espn.com/" target="_blank" rel="noopener">ESPN</a>
+    </footer>
   </main>
 
   <script>
@@ -96,10 +118,66 @@
       }
     }
 
+    const DEPOR_ID = "90";
+    const LEAGUES = ["esp.1", "esp.2", "esp.copa_del_rey"];
+
+    async function fetchFixtures(league) {
+      const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${league}/teams/${DEPOR_ID}/schedule?fixture=true`);
+      if (!res.ok) return [];
+      const data = await res.json();
+      return (data.events || []).map(ev => ({
+        ev, leagueName: (ev.league?.name || data.season?.name || "").replace(/^Spanish\s+/i, "").replace(/^LALIGA$/i, "LaLiga")
+      }));
+    }
+
+    async function updateMatch() {
+      const info = document.getElementById("match-info");
+      try {
+        const results = await Promise.all(LEAGUES.map(l => fetchFixtures(l).catch(() => [])));
+        const now = Date.now();
+        const next = results.flat()
+          .filter(({ ev }) => {
+            const state = ev.competitions?.[0]?.status?.type?.state;
+            return state === "in" || (state === "pre" && new Date(ev.date).getTime() > now - 3 * 3600 * 1000);
+          })
+          .sort((a, b) => new Date(a.ev.date) - new Date(b.ev.date))[0];
+
+        if (!next) { info.textContent = "No hay partidos programados"; return; }
+
+        const comp = next.ev.competitions[0];
+        const home = comp.competitors.find(c => c.homeAway === "home");
+        const away = comp.competitors.find(c => c.homeAway === "away");
+        for (const [side, c] of [["home", home], ["away", away]]) {
+          document.getElementById(`${side}-name`).textContent = c.team.shortDisplayName || c.team.displayName;
+          const logo = document.getElementById(`${side}-logo`);
+          logo.src = c.team.logos?.[0]?.href || "";
+          logo.alt = c.team.displayName;
+        }
+        document.getElementById("teams").hidden = false;
+
+        const date = new Date(next.ev.date);
+        const when = date.toLocaleString("es-ES", {
+          timeZone: TZ, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit"
+        });
+        const live = comp.status.type.state === "in" ? "🔴 En juego · " : "";
+        info.innerHTML = "";
+        for (const text of [live + when, `🏟️ ${comp.venue?.fullName || "Por confirmar"}`, next.leagueName || ""]) {
+          if (!text) continue;
+          const span = document.createElement("span");
+          span.textContent = text;
+          info.appendChild(span);
+        }
+      } catch (e) {
+        info.textContent = "No se pudo cargar el próximo partido";
+      }
+    }
+
     updateClock();
     setInterval(updateClock, 1000);
     updateWeather();
     setInterval(updateWeather, 10 * 60 * 1000);
+    updateMatch();
+    setInterval(updateMatch, 30 * 60 * 1000);
   </script>
 </body>
 </html>
