@@ -22,7 +22,7 @@
       border-radius: 20px;
       padding: 2rem 2.5rem;
       text-align: center;
-      max-width: 420px;
+      max-width: 500px;
       width: 100%;
       box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
     }
@@ -34,8 +34,17 @@
     #temp { font-size: 2.5rem; font-weight: 600; }
     #desc { font-size: 1.1rem; margin-bottom: 1rem; }
     .details { display: flex; justify-content: space-around; font-size: 0.95rem; opacity: 0.9; }
-    .match { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(255, 255, 255, 0.3); }
-    .match h2 { font-size: 1.1rem; margin-bottom: 0.75rem; }
+    .match, .markets { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid rgba(255, 255, 255, 0.3); }
+    .match h2, .markets h2 { font-size: 1.1rem; margin-bottom: 0.75rem; }
+    .markets table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    .markets th { font-weight: 500; opacity: 0.75; padding: 0.25rem; }
+    .markets td { padding: 0.45rem 0.25rem; border-top: 1px solid rgba(255, 255, 255, 0.15); }
+    .markets td:first-child, .markets th:first-child { text-align: left; }
+    .markets .name { font-weight: 600; display: block; }
+    .markets .price { opacity: 0.85; font-size: 0.8rem; }
+    .up { color: #8dffb0; }
+    .down { color: #ffb3b3; }
+    #markets-updated { margin-top: 0.5rem; font-size: 0.75rem; opacity: 0.7; }
     .teams { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
     .team { flex: 1; display: flex; flex-direction: column; align-items: center; font-size: 0.9rem; font-weight: 600; }
     .team img { width: 48px; height: 48px; object-fit: contain; margin-bottom: 0.3rem; }
@@ -68,9 +77,22 @@
       </div>
       <div id="match-info">Cargando partido…</div>
     </section>
+    <section class="markets">
+      <h2>📈 Mercados</h2>
+      <table>
+        <thead>
+          <tr><th></th><th>Día</th><th>7 días</th><th>30 días</th><th>1 año</th></tr>
+        </thead>
+        <tbody id="markets-body">
+          <tr><td colspan="5">Cargando cotizaciones…</td></tr>
+        </tbody>
+      </table>
+      <div id="markets-updated"></div>
+    </section>
     <footer>
       Tiempo: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> ·
-      Partidos: <a href="https://www.espn.com/" target="_blank" rel="noopener">ESPN</a>
+      Partidos: <a href="https://www.espn.com/" target="_blank" rel="noopener">ESPN</a> ·
+      Mercados: <a href="https://finance.yahoo.com/" target="_blank" rel="noopener">Yahoo Finance</a>
     </footer>
   </main>
 
@@ -172,12 +194,56 @@
       }
     }
 
+    async function updateMarkets() {
+      const body = document.getElementById("markets-body");
+      try {
+        const res = await fetch(`markets.json?t=${Date.now()}`);
+        if (!res.ok) throw new Error(res.status);
+        const data = await res.json();
+        const nf = (v, d) => v.toLocaleString("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+        body.innerHTML = "";
+        for (const item of data.items) {
+          const tr = document.createElement("tr");
+          const first = document.createElement("td");
+          const name = document.createElement("span");
+          name.className = "name";
+          name.textContent = item.name;
+          const price = document.createElement("span");
+          price.className = "price";
+          price.textContent = item.id === "eurusd" ? `${nf(item.price, 4)} $` : nf(item.price, 2);
+          first.append(name, price);
+          tr.appendChild(first);
+
+          for (const key of ["d1", "d7", "d30", "d365"]) {
+            const td = document.createElement("td");
+            const ch = item.changes[key];
+            if (ch) {
+              td.textContent = `${ch.pct > 0 ? "▲" : ch.pct < 0 ? "▼" : ""} ${nf(Math.abs(ch.pct), 2)} %`;
+              td.className = ch.pct > 0 ? "up" : ch.pct < 0 ? "down" : "";
+              td.title = `Referencia: ${nf(ch.value, item.id === "eurusd" ? 4 : 2)} (${ch.date})`;
+            } else {
+              td.textContent = "—";
+            }
+            tr.appendChild(td);
+          }
+          body.appendChild(tr);
+        }
+        document.getElementById("markets-updated").textContent = "Actualizado: " +
+          new Date(data.updated).toLocaleString("es-ES", { timeZone: TZ, dateStyle: "short", timeStyle: "short" });
+      } catch (e) {
+        body.innerHTML = '<tr><td colspan="5">No se pudieron cargar las cotizaciones</td></tr>';
+      }
+    }
+
     updateClock();
     setInterval(updateClock, 1000);
     updateWeather();
     setInterval(updateWeather, 10 * 60 * 1000);
     updateMatch();
     setInterval(updateMatch, 30 * 60 * 1000);
+    updateMarkets();
+    setInterval(updateMarkets, 10 * 60 * 1000);
   </script>
 </body>
 </html>
